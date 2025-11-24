@@ -12,5 +12,5 @@ class SubscriptionModel(Base):
     guide_id = Column(Integer, ForeignKey("guides.id"), nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
 
-    user = relationship("UserModel", back_populates="subscriptions")
-    guide = relationship("GuideModel", back_populates="subscriptions")
+    # user = relationship("UserModel", back_populates="subscriptions")
+    # guide = relationship("GuideModel", back_populates="subscriptions")

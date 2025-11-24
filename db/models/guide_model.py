@@ -16,4 +16,4 @@ class GuideModel(Base):
 
     comments = relationship("CommentModel", back_populates="guide", cascade="all, delete-orphan")
     # users who subscribed to this guide
-    subscriptions = relationship("SubscriptionModel", back_populates="guide", cascade="all, delete-orphan")
+    # subscriptions = relationship("SubscriptionModel", back_populates="guide", cascade="all, delete-orphan")

@@ -6,7 +6,8 @@ from db.models.comment_model import CommentModel
 from db.models.subscription_model import SubscriptionModel
 from db.models.notification_model import NotificationModel
 from db.models.guide_version import GuideVersion
-from db.schemas.guide_schema import GuideOut, CommentCreate, CommentOut, GuideCreate, GuideUpdate
+from db.schemas.guide_schema import GuideOut, GuideCreate, GuideUpdate
+from db.schemas.comment_schema import CommentCreate, CommentOut
 from db.schemas.guide_schema import PreviewRequest, PreviewResponse, GuideVersionOut
 from core.security import get_current_user
 from core.jobs import create_job_db, set_job_status_db, get_job_db
@@ -57,52 +58,6 @@ def update_guide(guide_id: int, payload: GuideUpdate, db: Session = Depends(get_
 	return g
 
 
-@router.post("/{guide_id}/comments", response_model=CommentOut)
-def add_comment(guide_id: int, payload: CommentCreate, db: Session = Depends(get_db), current_user=Depends(get_current_user), background_tasks: BackgroundTasks = None):
-	guide = db.query(GuideModel).filter(GuideModel.id == guide_id).first()
-	if not guide:
-		raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Guide not found")
-	comment = CommentModel(content=payload.content, user_id=current_user.id, guide_id=guide_id)
-	db.add(comment)
-	db.commit()
-	db.refresh(comment)
-
-	# enqueue feedback job for this guide (use DB-backed job + Celery/BackgroundTasks)
-	from core.jobs import create_job_db
-	job_id = create_job_db("generate_feedback", db=db)
-
-	# If Celery task available enqueue, otherwise use BackgroundTasks fallback
-	if celery_generate_feedback is not None:
-		try:
-			if hasattr(celery_generate_feedback, "apply_async"):
-				celery_generate_feedback.apply_async(args=[job_id, guide_id, 1], countdown=1)
-			elif hasattr(celery_generate_feedback, "delay"):
-				celery_generate_feedback.delay(job_id, guide_id, 1)
-			else:
-				# fallback to running the callable in background task
-				if background_tasks is not None:
-					background_tasks.add_task(celery_generate_feedback, job_id, guide_id, 1)
-				else:
-					# synchronous fallback (best-effort)
-					celery_generate_feedback(job_id, guide_id, 1)
-		except Exception:
-			# If enqueue fails, set job failed
-			from core.jobs import set_job_status_db
-			set_job_status_db(job_id, "failed", result={"error": "enqueue failed"}, db=db)
-	else:
-		# no celery task available; attempt background task
-		if background_tasks is not None:
-			# import the task callable and schedule it
-			from tasks.generate_feedback_task import generate_feedback as _gf
-			background_tasks.add_task(_gf, job_id, guide_id, 1)
-		else:
-			# last resort: run inline (may block)
-			from tasks.generate_feedback_task import generate_feedback as _gf
-			_gf(job_id, guide_id, 1)
-
-	return comment
-
-
 @router.post("/{guide_id}/subscribe")
 def subscribe_guide(guide_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
 	g = db.query(GuideModel).filter(GuideModel.id == guide_id).first()
@@ -149,7 +104,6 @@ def _generate_job(job_id: str, delay: int = 1):
 		db.commit()
 		db.close()
 	set_job_status_db(job_id, "completed", result={"message": "guides generated"}, db=db)
-
 
 @router.post("/generate")
 def generate_guides(background_tasks: BackgroundTasks, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
@@ -244,3 +198,21 @@ def revert_guide_version(guide_id: int, version_id: int, db: Session = Depends(g
 	db.commit()
 	db.refresh(g)
 	return {"id": g.id, "title": g.title, "content": g.content}
+
+@router.delete("/{guide_id}")
+def delete_guide(guide_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+    if current_user.role.name != "admin":
+        raise HTTPException(status_code=403, detail="Not allowed")
+
+    g = db.query(GuideModel).filter(GuideModel.id == guide_id).first()
+    if not g:
+        raise HTTPException(status_code=404, detail="Guide not found")
+
+    db.delete(g)
+    db.commit()
+    return {"deleted": True}
+
+@router.get("/count")
+def get_guides_count(db: Session = Depends(get_db)):
+    count = db.query(GuideModel).count()
+    return {"count": count}

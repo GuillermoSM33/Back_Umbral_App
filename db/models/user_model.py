@@ -29,9 +29,11 @@ class UserModel(Base):
     guides = relationship("GuideModel", back_populates="author", cascade="all, delete-orphan")
     comments = relationship("CommentModel", back_populates="user", cascade="all, delete-orphan")
     # Subscriptions: guides this user follows
-    subscriptions = relationship("SubscriptionModel", back_populates="user", cascade="all, delete-orphan")
+    # subscriptions = relationship("SubscriptionModel", back_populates="user", cascade="all, delete-orphan")
 
     @property
+    def is_admin(self):
+        return self.role and self.role.name.lower() == "admin"
     def notify_on_feedback(self) -> bool:
         """Return whether user wants notifications for feedback. Default True.
 

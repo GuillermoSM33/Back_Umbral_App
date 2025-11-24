@@ -35,6 +35,17 @@ def create_event(payload: EventCreate, db: Session = Depends(get_db), current_us
 	db.refresh(ev)
 	return ev
 
+@router.delete("/{event_id}")
+def delete_event(event_id: int, db: Session = Depends(get_db), current_user = Depends(get_current_user)):
+    ev = db.query(EventModel).filter(EventModel.id == event_id).first()
+    if not ev:
+        raise HTTPException(status_code=404, detail="Event not found")
+
+    db.delete(ev)
+    db.commit()
+    return {"detail": "Event deleted"}
+
+
 @router.patch("/{event_id}", response_model=EventOut)
 def update_event(event_id: int, payload: EventUpdate, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
 	ev = db.query(EventModel).filter(EventModel.id == event_id).first()
@@ -47,3 +58,16 @@ def update_event(event_id: int, payload: EventUpdate, db: Session = Depends(get_
 	db.commit()
 	db.refresh(ev)
 	return ev
+
+@router.get("/count")
+def get_events_count(active: bool = None, db: Session = Depends(get_db)):
+    query = db.query(EventModel)
+    
+    if active is not None:
+        if active:
+            query = query.filter(EventModel.is_active == True)
+        else:
+            query = query.filter(EventModel.is_active == False)
+    
+    count = query.count()
+    return {"count": count}

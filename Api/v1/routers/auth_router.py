@@ -13,8 +13,13 @@ router = APIRouter()
 @router.post("/register", response_model=UserOut)
 def register(user_in: UserCreate, db: Session = Depends(get_db)):
     # Check existing
-    if db.query(UserModel).filter((UserModel.email == user_in.email) | (UserModel.username == user_in.username)).first():
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="User with that email or username already exists")
+    if db.query(UserModel).filter(
+        (UserModel.email == user_in.email) | (UserModel.username == user_in.username)
+    ).first():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="User with that email or username already exists"
+        )
 
     # Ensure default role exists
     role = db.query(RoleModel).filter(RoleModel.name == "user").first()
@@ -30,9 +35,24 @@ def register(user_in: UserCreate, db: Session = Depends(get_db)):
         password_hash=get_password_hash(user_in.password),
         role_id=role.id,
     )
+
     db.add(new_user)
     db.commit()
     db.refresh(new_user)
+
+    # Crear stats iniciales
+    from db.models.stats_model import PlayerStats
+    stats = PlayerStats(
+        user_id=new_user.id,
+        level=1,
+        experience=0.0,
+        victories=0,
+        defeats=0,
+        boss_defeated=False
+    )
+    db.add(stats)
+    db.commit()
+
     return UserOut(
         id=new_user.id,
         username=new_user.username,
@@ -40,6 +60,7 @@ def register(user_in: UserCreate, db: Session = Depends(get_db)):
         role=role.name,
         created_at=new_user.created_at,
     )
+
 
 
 @router.post("/login", response_model=Token)
